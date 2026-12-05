@@ -185,7 +185,12 @@ public final class ModuleRouter {
     }
 
     /// Creates independent navigation state for one SwiftUI scene.
-    public init(modalPolicy: ModuleModalPolicy = .single) {
+    public init() {
+        self.modalPolicy = .single
+    }
+
+    /// Creates independent navigation state for one SwiftUI scene with the given modal policy.
+    public init(modalPolicy: ModuleModalPolicy) {
         self.modalPolicy = modalPolicy
     }
 
