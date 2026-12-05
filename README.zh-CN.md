@@ -41,7 +41,7 @@ Package。
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/relaxfinger/URLRouter.git", from: "2.5.12")
+    .package(url: "https://github.com/relaxfinger/URLRouter.git", from: "2.6.0")
 ]
 ```
 
@@ -185,6 +185,12 @@ Plugin 再启用 Build Plugin：Build Plugin 只校验已有契约，不会创�
 
 核心库和 `RouterHost` 支持上述四个平台。macOS 的 SwiftUI 没有
 `fullScreenCover`，因此该展示方式会自动以 sheet 呈现。
+
+Router 默认同一时间只显示一个弹层路由：新的 sheet 或全屏会替换当前的，push 路由会先把它关掉。
+如果弹层里还要再打开别的路由而不关闭自己（例如课程上再弹出付费页），用
+`ModuleRouter(modalPolicy: .stacked)` 创建 Router。这时弹层可以叠加，push 路由会推入最上面的弹层，
+`RouterHost` 会给每个弹层套上各自的 `NavigationStack`，所以目的页面不要再自己加一层。
+`dismissModal()` 和 `dismissAllModals()` 用代码关闭弹层，`modalLayers` 列出当前屏幕上的弹层。
 
 ## 项目结构
 

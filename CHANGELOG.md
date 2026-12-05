@@ -4,6 +4,19 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-05
+
+### Added
+
+- `ModuleRouter(modalPolicy: .stacked)` lets modal routes stack: a sheet or
+  full-screen cover requested while another is on screen is presented over it,
+  and a push route is pushed inside the top modal route. `RouterHost` gives each
+  modal route its own `NavigationStack`. The default `.single` policy keeps the
+  existing behaviour.
+- `ModuleRouter.modalLayers` exposes the modal routes on screen, and
+  `dismissModal()`, `dismissModal(id:)` and `dismissAllModals()` close them from
+  code.
+
 ## [2.5.12] - 2026-11-02
 
 ### Fixed

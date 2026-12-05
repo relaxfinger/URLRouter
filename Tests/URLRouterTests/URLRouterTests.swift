@@ -244,6 +244,60 @@ final class URLRouterTests: XCTestCase {
     }
 
     @MainActor
+    func testStackedPolicyPresentsModalRoutesOverEachOtherAndPushesInsideTheTopOne() {
+        let router = ModuleRouter(modalPolicy: .stacked)
+        let lesson = ModuleRoute(moduleID: "study", routeID: "lesson")
+        let paywall = ModuleRoute(moduleID: "store", routeID: "paywall")
+        let detail = ModuleRoute(moduleID: "study", routeID: "detail")
+        let home = ModuleRoute(moduleID: "navigation", routeID: "home")
+
+        router.apply(ResolvedModuleRoute(route: lesson, presentation: .fullScreenCover))
+        router.apply(ResolvedModuleRoute(route: paywall, presentation: .sheet))
+        XCTAssertEqual(router.modalLayers.map(\.presentation.route), [lesson, paywall])
+        XCTAssertEqual(router.sheet, paywall)
+
+        // The same modal route requested again is not presented twice.
+        router.apply(ResolvedModuleRoute(route: paywall, presentation: .sheet))
+        XCTAssertEqual(router.modalLayers.count, 2)
+
+        router.apply(ResolvedModuleRoute(route: detail, presentation: .push))
+        router.apply(ResolvedModuleRoute(route: detail, presentation: .push))
+        XCTAssertEqual(router.modalLayers.last?.path, [detail])
+        XCTAssertTrue(router.path.isEmpty)
+
+        router.dismissModal()
+        XCTAssertEqual(router.modalLayers.map(\.presentation.route), [lesson])
+        XCTAssertEqual(router.fullScreenCover, lesson)
+
+        router.apply(ResolvedModuleRoute(route: paywall, presentation: .sheet))
+        router.dismissModal(id: router.modalLayers[0].id)
+        XCTAssertTrue(router.modalLayers.isEmpty)
+
+        router.apply(ResolvedModuleRoute(route: detail, presentation: .push))
+        XCTAssertEqual(router.path, [detail])
+
+        router.apply(ResolvedModuleRoute(route: lesson, presentation: .sheet))
+        router.apply(ResolvedModuleRoute(route: home, presentation: .tab))
+        XCTAssertTrue(router.modalLayers.isEmpty)
+        XCTAssertEqual(router.selectedTab, home)
+        XCTAssertTrue(router.path.isEmpty)
+    }
+
+    @MainActor
+    func testSinglePolicyKeepsOneModalRoute() {
+        let router = ModuleRouter()
+        let first = ModuleRoute(moduleID: "study", routeID: "lesson")
+        let second = ModuleRoute(moduleID: "store", routeID: "paywall")
+
+        router.apply(ResolvedModuleRoute(route: first, presentation: .sheet))
+        router.apply(ResolvedModuleRoute(route: second, presentation: .sheet))
+        XCTAssertEqual(router.modalLayers.map(\.presentation.route), [second])
+
+        router.dismissAllModals()
+        XCTAssertNil(router.modalPresentation)
+    }
+
+    @MainActor
     func testCoordinatorExecutesConcurrentRequestsByPriorityThenArrivalOrder() async throws {
         let router = ModuleRouter()
         let coordinator = ModuleRouteCoordinator(
