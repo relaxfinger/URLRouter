@@ -135,6 +135,32 @@ public final class ModuleRouteRegistry {
     }
 }
 
+/// How a router treats a modal route requested while another modal route is on screen.
+public enum ModuleModalPolicy: Hashable, Sendable {
+    /// One modal route at a time: a new modal route replaces the current one, and a push
+    /// route dismisses it and pushes onto the root stack. This is the default.
+    case single
+    /// Modal routes stack: a new modal route is presented over the current one, and a push
+    /// route is pushed inside the top modal route, which owns its own navigation path.
+    case stacked
+}
+
+/// One modal route on screen, together with the routes pushed inside it.
+public struct ModuleModalLayer: Identifiable, Hashable, Sendable {
+    /// Identifies this presentation; presenting the same route again creates a new layer.
+    public let id: UUID
+    /// The route at the bottom of this layer and how it was presented.
+    public let presentation: ResolvedModuleRoute
+    /// Routes pushed inside this layer. Only a `.stacked` router fills it.
+    public var path: [ModuleRoute]
+
+    public init(id: UUID = UUID(), presentation: ResolvedModuleRoute, path: [ModuleRoute] = []) {
+        self.id = id
+        self.presentation = presentation
+        self.path = path
+    }
+}
+
 /// The single source of truth for one app scene's navigation state.
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 @MainActor
@@ -144,8 +170,13 @@ public final class ModuleRouter {
     public var path: [ModuleRoute] = []
     /// Bind this to a `TabView` selection when the app uses tabs.
     public var selectedTab: ModuleRoute?
-    /// The active modal route. A router presents at most one modal route at a time.
-    public private(set) var modalPresentation: ResolvedModuleRoute?
+    /// How this router treats a modal route requested while another one is on screen.
+    public let modalPolicy: ModuleModalPolicy
+    /// The modal routes on screen, bottom first. A `.single` router holds at most one.
+    public private(set) var modalLayers: [ModuleModalLayer] = []
+
+    /// The top modal route.
+    public var modalPresentation: ResolvedModuleRoute? { modalLayers.last?.presentation }
     public var sheet: ModuleRoute? {
         modalPresentation?.presentation == .sheet ? modalPresentation?.route : nil
     }
@@ -154,26 +185,58 @@ public final class ModuleRouter {
     }
 
     /// Creates independent navigation state for one SwiftUI scene.
-    public init() {}
+    public init(modalPolicy: ModuleModalPolicy = .single) {
+        self.modalPolicy = modalPolicy
+    }
 
     /// Applies a route using a deterministic presentation policy.
     ///
-    /// Push and tab routes dismiss an active modal route. A new modal route replaces
-    /// the current modal route instead of allowing multiple presentation bindings.
+    /// A tab route always dismisses every modal route. With the `.single` policy a push
+    /// route does too, and a new modal route replaces the current one. With the `.stacked`
+    /// policy a push route goes inside the top modal route and a new modal route is
+    /// presented over it.
     func apply(_ presentation: ResolvedModuleRoute) {
         switch presentation.presentation {
         case .push:
-            dismissModal()
+            if modalPolicy == .stacked, let top = modalLayers.indices.last {
+                guard modalLayers[top].path.last != presentation.route else { return }
+                modalLayers[top].path.append(presentation.route)
+                return
+            }
+            dismissAllModals()
             guard path.last != presentation.route else { return }
             path.append(presentation.route)
         case .tab:
-            dismissModal()
+            dismissAllModals()
             selectedTab = presentation.route
             path.removeAll()
         case .sheet, .fullScreenCover:
-            guard modalPresentation != presentation else { return }
-            modalPresentation = presentation
+            if let top = modalLayers.last, top.presentation == presentation, top.path.isEmpty { return }
+            let layer = ModuleModalLayer(presentation: presentation)
+            switch modalPolicy {
+            case .single: modalLayers = [layer]
+            case .stacked: modalLayers.append(layer)
+            }
         }
+    }
+
+    /// Dismisses the top modal route, together with the routes pushed inside it.
+    public func dismissModal() {
+        guard !modalLayers.isEmpty else { return }
+        modalLayers.removeLast()
+    }
+
+    /// Dismisses every modal route, returning to the root stack.
+    public func dismissAllModals() {
+        guard !modalLayers.isEmpty else { return }
+        modalLayers.removeAll()
+    }
+
+    /// Dismisses one modal route and every route presented over it. Does nothing when the
+    /// layer has already left the screen.
+    public func dismissModal(id: ModuleModalLayer.ID) {
+        guard let index = modalLayers.firstIndex(where: { $0.id == id }) else { return }
+        modalLayers.removeSubrange(index...)
     }
 
     func dismissSheet() {
@@ -186,7 +249,19 @@ public final class ModuleRouter {
         dismissModal()
     }
 
-    private func dismissModal() { modalPresentation = nil }
+    func layer(at depth: Int, presentedAs style: ModulePresentationStyle) -> ModuleModalLayer? {
+        guard modalLayers.indices.contains(depth), modalLayers[depth].presentation.presentation == style else { return nil }
+        return modalLayers[depth]
+    }
+
+    func path(ofLayer id: ModuleModalLayer.ID) -> [ModuleRoute] {
+        modalLayers.first { $0.id == id }?.path ?? []
+    }
+
+    func setPath(_ path: [ModuleRoute], ofLayer id: ModuleModalLayer.ID) {
+        guard let index = modalLayers.firstIndex(where: { $0.id == id }) else { return }
+        modalLayers[index].path = path
+    }
 }
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
@@ -386,6 +461,21 @@ public struct RouterHost<Root: View, Destination: View>: View {
     }
 
     public var body: some View {
+        switch router.modalPolicy {
+        case .single: singleModalBody
+        case .stacked: stackedModalBody
+        }
+    }
+
+    private var stackedModalBody: some View {
+        NavigationStack(path: $router.path) {
+            root().navigationDestination(for: ModuleRoute.self, destination: destination)
+        }
+        .modifier(ModalLayerPresenter(router: router, depth: 0, destination: destination))
+    }
+
+    @ViewBuilder
+    private var singleModalBody: some View {
 #if os(macOS)
         NavigationStack(path: $router.path) {
             root().navigationDestination(for: ModuleRoute.self, destination: destination)
@@ -417,5 +507,51 @@ public struct RouterHost<Root: View, Destination: View>: View {
 
     private var fullScreenCoverIsPresented: Binding<Bool> {
         Binding(get: { router.fullScreenCover != nil }, set: { if !$0 { router.dismissFullScreenCover() } })
+    }
+}
+
+/// Presents the modal layer at `depth` from the view below it, and installs the presenter
+/// for the next layer inside that layer's own navigation stack.
+@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
+@MainActor
+private struct ModalLayerPresenter<Destination: View>: ViewModifier {
+    @Bindable var router: ModuleRouter
+    let depth: Int
+    let destination: (ModuleRoute) -> Destination
+
+    func body(content: Content) -> some View {
+#if os(macOS)
+        // SwiftUI does not offer fullScreenCover on macOS; both styles use a sheet there.
+        content
+            .sheet(item: layer(.sheet)) { layerContent($0) }
+            .sheet(item: layer(.fullScreenCover)) { layerContent($0) }
+#else
+        content
+            .sheet(item: layer(.sheet)) { layerContent($0) }
+            .fullScreenCover(item: layer(.fullScreenCover)) { layerContent($0) }
+#endif
+    }
+
+    private func layerContent(_ layer: ModuleModalLayer) -> some View {
+        NavigationStack(path: path(of: layer.id)) {
+            destination(layer.presentation.route)
+                .navigationDestination(for: ModuleRoute.self, destination: destination)
+        }
+        .modifier(ModalLayerPresenter(router: router, depth: depth + 1, destination: destination))
+    }
+
+    private func layer(_ style: ModulePresentationStyle) -> Binding<ModuleModalLayer?> {
+        Binding(
+            get: { router.layer(at: depth, presentedAs: style) },
+            set: { newValue in
+                // SwiftUI clears the binding when the person dismisses the layer.
+                guard newValue == nil, let current = router.layer(at: depth, presentedAs: style) else { return }
+                router.dismissModal(id: current.id)
+            }
+        )
+    }
+
+    private func path(of id: ModuleModalLayer.ID) -> Binding<[ModuleRoute]> {
+        Binding(get: { router.path(ofLayer: id) }, set: { router.setPath($0, ofLayer: id) })
     }
 }

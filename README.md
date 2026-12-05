@@ -196,6 +196,15 @@ The core library and `RouterHost` support all four listed Apple platforms. On
 macOS, SwiftUI presents a `fullScreenCover` route as a sheet because macOS does
 not provide `fullScreenCover`.
 
+A router shows one modal route at a time by default: a new sheet or cover
+replaces the current one, and a push route dismisses it. Create the router with
+`ModuleRouter(modalPolicy: .stacked)` when a modal route needs to open another
+route without closing itself, for example a paywall over a lesson. Modal routes
+then stack, a push route is pushed inside the top modal route, and `RouterHost`
+wraps every modal destination in its own `NavigationStack`, so a destination
+must not add one. `dismissModal()` and `dismissAllModals()` close modal routes
+from code, and `modalLayers` lists the ones on screen.
+
 ## Project layout
 
 ```text
