@@ -136,8 +136,11 @@ public final class ModuleRouteCoordinator {
         }
 
         do {
-            let link = try UniversalLink(url: url, allowedHosts: allowedHosts)
-            let presentation = try registry.resolve(link)
+            var link = try UniversalLink(url: url, allowedHosts: allowedHosts)
+            var presentation = try registry.resolve(link)
+            if let target = policyStore?.redirected(from: presentation, registry: registry, allowedHosts: allowedHosts) {
+                (link, presentation) = target
+            }
             try validate(link, presentation: presentation)
             discardExpiredRequests()
 

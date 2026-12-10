@@ -156,6 +156,52 @@ final class URLRouterTests: XCTestCase {
         }
     }
 
+    func testRemotePolicyDecodesWithMissingFields() throws {
+        let policy = try JSONDecoder().decode(
+            ModuleRouteRemotePolicy.self, from: Data(#"{"disabledModuleIDs":["checkout"]}"#.utf8)
+        )
+        XCTAssertEqual(policy, ModuleRouteRemotePolicy(disabledModuleIDs: ["checkout"]))
+        XCTAssertEqual(
+            try JSONDecoder().decode(ModuleRouteRemotePolicy.self, from: Data("{}".utf8)),
+            ModuleRouteRemotePolicy()
+        )
+    }
+
+    @MainActor
+    func testRemotePolicyDisablesOneRoute() throws {
+        let registry = ModuleRouteRegistry(modules: [contentModule, navigationModule])
+        let article = try link("https://example.com/articles/42?presentation=push")
+        let presentation = try registry.resolve(article)
+        let store = ModuleRoutePolicyStore()
+        XCTAssertTrue(store.isAvailable(presentation.route))
+
+        let id = presentation.route.policyID
+        store.replaceRemotePolicy(with: ModuleRouteRemotePolicy(disabledRoutes: [id]))
+        XCTAssertFalse(store.isAvailable(presentation.route))
+        XCTAssertTrue(store.isAvailable(ModuleRoute(moduleID: "content", routeID: "another")))
+        XCTAssertThrowsError(try store.validate(article, presentation: presentation)) { error in
+            XCTAssertEqual(error as? ModuleRoutePolicyError, .moduleDisabled(id))
+        }
+    }
+
+    @MainActor
+    func testRemotePolicyRedirectsOnceAndIgnoresUnusableTargets() throws {
+        let registry = ModuleRouteRegistry(modules: [contentModule, navigationModule])
+        let hosts: Set<String> = ["example.com"]
+        let article = try registry.resolve(link("https://example.com/articles/42?presentation=push"))
+        let store = ModuleRoutePolicyStore()
+        func target(_ url: String) throws -> ResolvedModuleRoute? {
+            store.replaceRemotePolicy(with: ModuleRouteRemotePolicy(
+                disabledRoutes: [], redirects: [article.route.policyID: try XCTUnwrap(URL(string: url))]
+            ))
+            return store.redirected(from: article, registry: registry, allowedHosts: hosts)?.presentation
+        }
+        XCTAssertEqual(try target("https://example.com/settings?presentation=sheet")?.route.moduleID, "navigation")
+        XCTAssertNil(try target("https://evil.example/settings?presentation=sheet"))
+        XCTAssertNil(try target("https://example.com/unknown?presentation=push"))
+        XCTAssertNil(try target("https://example.com/articles/42?presentation=push"))
+    }
+
     @MainActor
     func testRemotePolicyStoreSupportsCircuitBreakingAndModuleFlags() throws {
         let route = ModuleRoute(moduleID: "content", routeID: "article")

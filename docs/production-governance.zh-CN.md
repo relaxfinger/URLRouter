@@ -38,6 +38,21 @@ let localPolicy = ModuleRoutePolicy(
 
 鉴权由 App 负责；熔断等高影响控制建议使用带签名的响应，校验通过后才应用。
 
+`disabledRoutes` 只停用单个页面，`redirects` 把一个页面换成另一个，都用
+`模块/路由` 命名：
+
+```json
+{
+  "disabledRoutes": ["content/article"],
+  "redirects": {
+    "content/article": "https://example.com/settings?presentation=sheet"
+  }
+}
+```
+
+跳转只转一次，目标同样要通过策略检查。省略的字段都取默认值。`NavigationLink(value:)`
+和底部 Tab 不经过 URL，打开前用 `store.isAvailable(route)` 检查。
+
 ## 可选 Provider：先读缓存，再后台刷新
 
 `URLRouterPolicyProvider` 不是“每次跳转前都请求后台”。它独立维护

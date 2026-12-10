@@ -315,8 +315,11 @@ public struct ModuleLinkRoutingModifier: ViewModifier {
             return .systemAction
         }
         do {
-            let link = try UniversalLink(url: url, allowedHosts: allowedHosts)
-            let presentation = try registry.resolve(link)
+            var link = try UniversalLink(url: url, allowedHosts: allowedHosts)
+            var presentation = try registry.resolve(link)
+            if let target = policyStore?.redirected(from: presentation, registry: registry, allowedHosts: allowedHosts) {
+                (link, presentation) = target
+            }
             if let policyStore {
                 try policyStore.validate(link, presentation: presentation)
             } else {
