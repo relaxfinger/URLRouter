@@ -14,6 +14,7 @@ public enum ModuleRoutePolicyError: Error, Equatable, Sendable, LocalizedError {
     case missingContractVersion(queryItem: String)
     case unsupportedContractVersion(String)
     case presentationNotAllowed(ModulePresentationStyle)
+    /// A disabled module, or a single disabled route as "module/route".
     case moduleDisabled(String)
     case unauthorized(moduleID: String, routeID: String)
     case routingSuspended
@@ -28,6 +29,11 @@ public enum ModuleRoutePolicyError: Error, Equatable, Sendable, LocalizedError {
         case .routingSuspended: "Routing is temporarily suspended by the app shell."
         }
     }
+}
+
+public extension ModuleRoute {
+    /// How a remote policy names this route: "module/route".
+    var policyID: String { "\(moduleID)/\(routeID)" }
 }
 
 /// A Codable, remotely-delivered restriction layer for the app shell.
@@ -48,6 +54,13 @@ public struct ModuleRouteRemotePolicy: Codable, Equatable, Sendable {
     public let enabledModuleIDs: Set<String>?
     /// When present, only these presentation styles remain available.
     public let allowedPresentationStyles: Set<ModulePresentationStyle>?
+    /// Single routes disabled without disabling their module, each named "module/route".
+    public let disabledRoutes: Set<String>
+    /// Where a route goes instead, keyed by "module/route". The value is a URL on an
+    /// allowed host that the registry resolves; a redirect is followed once, and an
+    /// unusable value leaves the original route in place. A redirect never grants access:
+    /// its target passes the same policy checks as any other link.
+    public let redirects: [String: URL]
 
     public init(
         isCircuitBreakerOpen: Bool = false,
@@ -57,12 +70,61 @@ public struct ModuleRouteRemotePolicy: Codable, Equatable, Sendable {
         enabledModuleIDs: Set<String>? = nil,
         allowedPresentationStyles: Set<ModulePresentationStyle>? = nil
     ) {
+        self.init(
+            isCircuitBreakerOpen: isCircuitBreakerOpen,
+            acceptedContractVersions: acceptedContractVersions,
+            allowsUnversionedLinks: allowsUnversionedLinks,
+            disabledModuleIDs: disabledModuleIDs,
+            enabledModuleIDs: enabledModuleIDs,
+            allowedPresentationStyles: allowedPresentationStyles,
+            disabledRoutes: [],
+            redirects: [:]
+        )
+    }
+
+    /// Creates a policy that can also disable or redirect single routes.
+    public init(
+        isCircuitBreakerOpen: Bool = false,
+        acceptedContractVersions: Set<String>? = nil,
+        allowsUnversionedLinks: Bool = true,
+        disabledModuleIDs: Set<String> = [],
+        enabledModuleIDs: Set<String>? = nil,
+        allowedPresentationStyles: Set<ModulePresentationStyle>? = nil,
+        disabledRoutes: Set<String>,
+        redirects: [String: URL] = [:]
+    ) {
         self.isCircuitBreakerOpen = isCircuitBreakerOpen
         self.acceptedContractVersions = acceptedContractVersions
         self.allowsUnversionedLinks = allowsUnversionedLinks
         self.disabledModuleIDs = disabledModuleIDs
         self.enabledModuleIDs = enabledModuleIDs
         self.allowedPresentationStyles = allowedPresentationStyles
+        self.disabledRoutes = disabledRoutes
+        self.redirects = redirects
+    }
+
+    /// Every field may be left out of the payload and then takes its default.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            isCircuitBreakerOpen: try values.decodeIfPresent(Bool.self, forKey: .isCircuitBreakerOpen) ?? false,
+            acceptedContractVersions: try values.decodeIfPresent(Set<String>.self, forKey: .acceptedContractVersions),
+            allowsUnversionedLinks: try values.decodeIfPresent(Bool.self, forKey: .allowsUnversionedLinks) ?? true,
+            disabledModuleIDs: try values.decodeIfPresent(Set<String>.self, forKey: .disabledModuleIDs) ?? [],
+            enabledModuleIDs: try values.decodeIfPresent(Set<String>.self, forKey: .enabledModuleIDs),
+            allowedPresentationStyles: try values.decodeIfPresent(
+                Set<ModulePresentationStyle>.self, forKey: .allowedPresentationStyles
+            ),
+            disabledRoutes: try values.decodeIfPresent(Set<String>.self, forKey: .disabledRoutes) ?? [],
+            redirects: try values.decodeIfPresent([String: URL].self, forKey: .redirects) ?? [:]
+        )
+    }
+
+    fileprivate func allows(_ route: ModuleRoute) -> Bool {
+        !isCircuitBreakerOpen
+            && !disabledModuleIDs.contains(route.moduleID)
+            && !disabledRoutes.contains(route.policyID)
+            && enabledModuleIDs?.contains(route.moduleID) != false
     }
 
     fileprivate func validate(_ link: UniversalLink, presentation: ResolvedModuleRoute, queryItem: String) throws {
@@ -84,6 +146,9 @@ public struct ModuleRouteRemotePolicy: Codable, Equatable, Sendable {
     private func validateRoute(_ presentation: ResolvedModuleRoute) throws {
         guard !disabledModuleIDs.contains(presentation.route.moduleID) else {
             throw ModuleRoutePolicyError.moduleDisabled(presentation.route.moduleID)
+        }
+        guard !disabledRoutes.contains(presentation.route.policyID) else {
+            throw ModuleRoutePolicyError.moduleDisabled(presentation.route.policyID)
         }
         if let enabledModuleIDs {
             guard enabledModuleIDs.contains(presentation.route.moduleID) else {
@@ -189,6 +254,31 @@ public final class ModuleRoutePolicyStore {
     /// Replaces the current remote restrictions after the host has validated them.
     public func replaceRemotePolicy(with policy: ModuleRouteRemotePolicy?) {
         remotePolicy = policy
+    }
+
+    /// Whether the remote policy leaves this route open. Use it where a page is reached
+    /// without a URL, such as a `NavigationLink(value:)` or a tab selection.
+    public func isAvailable(_ route: ModuleRoute) -> Bool {
+        remotePolicy?.allows(route) ?? true
+    }
+
+    /// Where the remote policy sends this route instead, or `nil` to open it as it is.
+    public func redirect(for route: ModuleRoute) -> URL? {
+        remotePolicy?.redirects[route.policyID]
+    }
+
+    /// The link to open in place of `link`, when the remote policy redirects it somewhere
+    /// this app can open. A redirect is followed once.
+    func redirected(
+        from presentation: ResolvedModuleRoute,
+        registry: ModuleRouteRegistry,
+        allowedHosts: Set<String>
+    ) -> (link: UniversalLink, presentation: ResolvedModuleRoute)? {
+        guard let url = redirect(for: presentation.route),
+              let link = try? UniversalLink(url: url, allowedHosts: allowedHosts),
+              let target = try? registry.resolve(link),
+              target.route != presentation.route else { return nil }
+        return (link, target)
     }
 
     func validate(_ link: UniversalLink, presentation: ResolvedModuleRoute) throws {

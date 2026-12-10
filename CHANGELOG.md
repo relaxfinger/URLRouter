@@ -4,6 +4,22 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-10
+
+### Added
+
+- `ModuleRouteRemotePolicy.disabledRoutes` disables single routes ("module/route")
+  without disabling their module.
+- `ModuleRouteRemotePolicy.redirects` opens another route in place of one, without
+  an app release. A redirect is followed once and its target passes every policy check.
+- `ModuleRoutePolicyStore.isAvailable(_:)` and `redirect(for:)` let pages that are
+  reached without a URL, such as `NavigationLink(value:)` and tabs, follow the policy.
+
+### Fixed
+
+- A remote policy payload may leave out any field; a missing field takes its default.
+  Before, a payload without `allowsUnversionedLinks` failed to decode as a whole.
+
 ## [2.6.0] - 2026-12-05
 
 ### Added

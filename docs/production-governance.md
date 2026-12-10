@@ -43,6 +43,22 @@ For example, a protected HTTPS endpoint can return:
 The App owns authentication and, for high-impact controls, signature
 verification before applying the payload.
 
+`disabledRoutes` disables single pages and `redirects` swaps one page for another.
+Both name a route as `module/route`:
+
+```json
+{
+  "disabledRoutes": ["content/article"],
+  "redirects": {
+    "content/article": "https://example.com/settings?presentation=sheet"
+  }
+}
+```
+
+A redirect is followed once and its target passes the same policy checks. Any field
+left out takes its default. `NavigationLink(value:)` and tabs do not go through a URL,
+so check `store.isAvailable(route)` before opening them.
+
 ## Optional Provider: cache first, refresh in the background
 
 `URLRouterPolicyProvider` is not a backend call before every navigation. It
