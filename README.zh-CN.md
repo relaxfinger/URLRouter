@@ -19,7 +19,7 @@ Universal Link 或另一个 Feature，都可以提交同一条 HTTPS URL；URLRo
 
 | 你想做什么 | 从这里开始 |
 | --- | --- |
-| 从一个 SwiftUI 按钮打开页面 | [5 分钟快速开始](docs/getting-started.zh-CN.md#5-分钟快速开始) |
+| 从一个 SwiftUI 按钮打开页面 | [5 分钟快速开始](#5-分钟快速开始) |
 | 接入 Universal Link 和模块化 Feature Package | [接入指南](docs/getting-started.zh-CN.md) |
 | 理解模块边界和 URL 契约 | [架构说明](docs/architecture.zh-CN.md) |
 | 接入远程开关、并发协调、埋点或 CI | [生产治理](docs/production-governance.zh-CN.md) |
@@ -41,7 +41,7 @@ Package。
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/relaxfinger/URLRouter.git", from: "2.6.0")
+    .package(url: "https://github.com/relaxfinger/URLRouter.git", from: "2.7.0")
 ]
 ```
 
@@ -153,7 +153,8 @@ URL builder、Universal Link、Tab 和带版本的路由协议。
 | 需求 | 加入什么 |
 | --- | --- |
 | 网页链接也要打开同一页面 | Universal Link |
-| 要远程暂停某个 Feature 或全部路由 | `URLRouterPolicyProvider` 与 `ModuleRoutePolicyStore` |
+| 弹层要在不关闭自己的情况下打开另一个路由 | [`ModuleRouter(modalPolicy: .stacked)`](docs/architecture.zh-CN.md#选择弹层路由的行为) |
+| 要远程暂停或重定向某个页面、某个 Feature 或全部路由 | `URLRouterPolicyProvider` 与 `ModuleRoutePolicyStore` |
 | 推送、链接、按钮可能同时到达 | 每个场景一个 `ModuleRouteCoordinator` |
 | 客服需要知道链接为什么没反应 | `ModuleRouteObservability` |
 | 营销或网页依赖公开链接 | `RouteContracts.json` 与契约 CI |
@@ -181,16 +182,13 @@ Plugin 再启用 Build Plugin：Build Plugin 只校验已有契约，不会创�
 ## 示例 App
 
 `URLRouterDemo` 是 iOS 17+ 的参考 App，演示本地 Feature Package、直接由 App 承载的路由、
-四种展示方式、跨 Package 跳转、缓存优先策略生命周期、遥测和并发路由协调。
+四种展示方式、弹层叠加、跨 Package 跳转、缓存优先策略生命周期、遥测和并发路由协调。
+
+在示例里点 **Open App Diagnostics** 可以试用最新的两项能力：用开关停用或重定向单个路由；
+点 **Present Settings over this sheet** 开始叠加弹层。
 
 核心库和 `RouterHost` 支持上述四个平台。macOS 的 SwiftUI 没有
 `fullScreenCover`，因此该展示方式会自动以 sheet 呈现。
-
-Router 默认同一时间只显示一个弹层路由：新的 sheet 或全屏会替换当前的，push 路由会先把它关掉。
-如果弹层里还要再打开别的路由而不关闭自己（例如课程上再弹出付费页），用
-`ModuleRouter(modalPolicy: .stacked)` 创建 Router。这时弹层可以叠加，push 路由会推入最上面的弹层，
-`RouterHost` 会给每个弹层套上各自的 `NavigationStack`，所以目的页面不要再自己加一层。
-`dismissModal()` 和 `dismissAllModals()` 用代码关闭弹层，`modalLayers` 列出当前屏幕上的弹层。
 
 ## 项目结构
 

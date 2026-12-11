@@ -99,6 +99,30 @@ enum AppRoutes {
 `router.selectedTab`。将这个状态绑定到根部 `TabView` 的 selection，并让 URL 的
 route ID 与 tab tag 完全一致。这样路由不会出现“已处理但界面没有切换 tab”的问题。
 
+## 选择弹层路由的行为
+
+弹层路由指以 `sheet` 或 `fullScreenCover` 展示的路由。已有弹层打开时又来了新路由，
+怎么处理由 Router 的弹层策略决定：
+
+| 新路由 | `.single`（默认） | `.stacked` |
+| --- | --- | --- |
+| `sheet`、`fullScreenCover` | 替换当前弹层 | 叠加在当前弹层上 |
+| `push` | 先关闭弹层，再推入 | 推入最上面的弹层 |
+| `tab` | 先关闭弹层，再切换 | 先关闭所有弹层，再切换 |
+
+一般保持默认即可。只有弹层需要在不关闭自己的情况下打开另一个路由时（例如课程上再弹出
+付费页），才使用叠加：
+
+```swift
+@State private var router = ModuleRouter(modalPolicy: .stacked)
+```
+
+使用 `.stacked` 时，`RouterHost` 会给每个弹层套上各自的 `NavigationStack`。切换时请去掉
+这些目标页面自带的 `NavigationStack`，否则会嵌套两层。
+
+用代码关闭弹层可以调用 `dismissModal()`、`dismissModal(id:)` 或 `dismissAllModals()`；
+`modalLayers` 列出当前屏幕上的弹层。
+
 ## 发布或修改一条路由
 
 每次修改公开路由，都在同一个 PR 中更新：

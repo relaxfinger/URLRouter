@@ -7,26 +7,23 @@
 //
 
 import SwiftUI
-import URLRouter // ModuleRouter and ModuleRoutePolicyStore drive this tab shell.
+import URLRouter // ModuleRouter drives this tab shell.
 import NavigationFeature
 
 struct DemoTabs: View {
     @Environment(\.openURL) private var openURL
     @Bindable private var router: ModuleRouter // URLRouter owns the selected tab state.
-    @Bindable private var policyStore: ModuleRoutePolicyStore // URLRouter reads this on the next link.
+    @Bindable private var policySession: DemoPolicySession // Its store is read on the next link.
     private let latestRouteEvent: ModuleRouteEvent?
-    private let policyStatus: String
 
     init(
         router: ModuleRouter,
-        policyStore: ModuleRoutePolicyStore,
-        latestRouteEvent: ModuleRouteEvent?,
-        policyStatus: String
+        policySession: DemoPolicySession,
+        latestRouteEvent: ModuleRouteEvent?
     ) {
         self.router = router
-        self.policyStore = policyStore
+        self.policySession = policySession
         self.latestRouteEvent = latestRouteEvent
-        self.policyStatus = policyStatus
     }
 
     var body: some View {
@@ -36,18 +33,26 @@ struct DemoTabs: View {
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(Optional(NavigationFeatureRoutes.home))
 
-            NavigationFeature.FavoritesView()
-                .tabItem { Label("Favorites", systemImage: "heart") }
-                .tag(Optional(NavigationFeatureRoutes.favorites))
+            // Tapping a tab never goes through a URL, so ask the policy store directly.
+            if policySession.store.isAvailable(NavigationFeatureRoutes.favorites) {
+                NavigationFeature.FavoritesView()
+                    .tabItem { Label("Favorites", systemImage: "heart") }
+                    .tag(Optional(NavigationFeatureRoutes.favorites))
+            }
+        }
+        .onChange(of: policySession.isFavoritesDisabled) { _, isDisabled in
+            if isDisabled, router.selectedTab == NavigationFeatureRoutes.favorites {
+                router.selectedTab = NavigationFeatureRoutes.home
+            }
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 6) {
-                Toggle("Routing enabled", isOn: routingEnabled)
+                Toggle("Routing enabled", isOn: $policySession.isRoutingEnabled)
                     .font(.caption)
                     .padding(.horizontal)
                 Button("Open App Diagnostics") { openURL(DemoAppLinks.diagnostics) }
                     .font(.caption)
-                Text(policyStatus)
+                Text(policySession.status)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 if let latestRouteEvent {
@@ -61,17 +66,5 @@ struct DemoTabs: View {
             }
             .padding(.vertical, 6)
         }
-    }
-
-    private var routingEnabled: Binding<Bool> {
-        Binding(
-            get: { !(policyStore.remotePolicy?.isCircuitBreakerOpen ?? false) },
-            set: { enabled in
-                // Simulate the backend circuit breaker by replacing URLRouter's remote policy.
-                policyStore.replaceRemotePolicy(with: ModuleRouteRemotePolicy(
-                    isCircuitBreakerOpen: !enabled
-                ))
-            }
-        )
     }
 }

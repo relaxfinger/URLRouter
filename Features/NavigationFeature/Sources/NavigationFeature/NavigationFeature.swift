@@ -70,28 +70,37 @@ public struct FavoritesView: View {
 
 public struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     public init() {}
+    // No NavigationStack here: a stacked router's RouterHost supplies one.
     public var body: some View {
-        NavigationStack {
-            Form {
-                Section("Presentation") {
-                    Text("This route is displayed as a sheet.")
-                    Button("Dismiss") { dismiss() }
-                }
+        Form {
+            Section("Presentation") {
+                Text("This route is displayed as a sheet.")
+                Button("Dismiss") { dismiss() }
             }
-            .navigationTitle("Settings")
+            Section("Stacked modal routes") {
+                Button("Push an article inside this sheet") { openURL(ContentLinks.article("7")) }
+                Button("Present sign in over this sheet") { openURL(NavigationLinks.signIn) }
+            }
         }
+        .navigationTitle("Settings")
     }
 }
 
 public struct SignInView: View {
     @Environment(\.dismiss) private var dismiss
+    // Optional: the App shell decides whether to share its router.
+    @Environment(ModuleRouter.self) private var router: ModuleRouter?
     public init() {}
     public var body: some View {
         VStack(spacing: 20) {
             Image(systemName: "lock.fill").font(.system(size: 54))
             Text("Sign in").font(.largeTitle.bold())
             Button("Dismiss") { dismiss() }.buttonStyle(.borderedProminent)
+            if let router, router.modalLayers.count > 1 {
+                Button("Dismiss all \(router.modalLayers.count) modal routes") { router.dismissAllModals() }
+            }
         }
         .padding()
     }

@@ -8,7 +8,7 @@
 ## 远程策略与紧急熔断
 
 远程策略就是路由的“小控制台”。等 App Store 发版太慢时，它可以禁用出现故障的
-支付 Feature、收紧展示方式，或在严重事故时停止所有模块路由。后台不替 App 决定
+页面或 Feature、把某个页面的链接转到别处、收紧展示方式，或在严重事故时停止所有模块路由。后台不替 App 决定
 跳转；它只下发 App 在本地执行的限制。
 
 `ModuleRoutePolicy` 是 App 不能被远程放宽的本地底线。远程策略只能收紧它，不能
@@ -38,6 +38,8 @@ let localPolicy = ModuleRoutePolicy(
 
 鉴权由 App 负责；熔断等高影响控制建议使用带签名的响应，校验通过后才应用。
 
+### 停用或重定向单个页面
+
 `disabledRoutes` 只停用单个页面，`redirects` 把一个页面换成另一个，都用
 `模块/路由` 命名：
 
@@ -45,13 +47,29 @@ let localPolicy = ModuleRoutePolicy(
 {
   "disabledRoutes": ["content/article"],
   "redirects": {
-    "content/article": "https://example.com/settings?presentation=sheet"
+    "content/article": "https://example.com/settings?presentation=sheet&version=1"
   }
 }
 ```
 
-跳转只转一次，目标同样要通过策略检查。省略的字段都取默认值。`NavigationLink(value:)`
-和底部 Tab 不经过 URL，打开前用 `store.isAvailable(route)` 检查。
+省略的字段都取默认值。重定向的规则如下：
+
+- 重定向先于 `disabledRoutes` 检查，所以同时被停用和重定向的页面会打开重定向目标。
+- 只跟随一次，目标页面自己的重定向会被忽略。
+- 目标必须通过全部策略检查。如果 App 拒绝不带版本的链接（如上面的本地策略），目标 URL
+  要带上 `version`。
+- 没有 Feature 能打开目标时，重定向会被忽略，仍使用原页面。
+
+`NavigationLink(value:)` 和底部 Tab 不经过 URL，打开前要先询问 store。`isAvailable(_:)`
+只检查远程策略，本地策略仍需自行检查。
+
+```swift
+if let url = store.redirect(for: route) {
+    openURL(url)
+} else if store.isAvailable(route) {
+    router.selectedTab = route
+}
+```
 
 ## 可选 Provider：先读缓存，再后台刷新
 

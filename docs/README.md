@@ -7,9 +7,9 @@ Use the guide that matches the job in front of you:
 | Guide | Use it when you need to… |
 | --- | --- |
 | [Getting started](getting-started.md) | install the package, create a Feature route, host it in SwiftUI, and add Universal Links |
-| [Architecture](architecture.md) | decide package ownership, URL shape, public contracts, and App-shell responsibilities |
+| [Architecture](architecture.md) | decide package ownership, URL shape, public contracts, App-shell responsibilities, and tab and modal behavior |
 | [Route-plugin workflow](route-plugin-workflow.md) | bootstrap the contract, configure the Xcode Build Plugin, and generate the reviewed catalog |
-| [Production governance](production-governance.md) | add remote restrictions, a circuit breaker, concurrent-route coordination, telemetry, and contract checks |
+| [Production governance](production-governance.md) | add remote restrictions, single-route disabling and redirects, a circuit breaker, concurrent-route coordination, telemetry, and contract checks |
 | [ADR 0001](adr/0001-public-compatibility-gates.md) | understand the API and route-contract compatibility gates in pull requests |
 
 ## Recommended reading order
