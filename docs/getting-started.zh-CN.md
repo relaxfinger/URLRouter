@@ -188,6 +188,9 @@ struct AppTabs: View {
 }
 ```
 
+tab 路由还会关闭已打开的弹层。如果弹层要在不关闭自己的情况下打开另一个路由，见
+[选择弹层路由的行为](architecture.zh-CN.md#选择弹层路由的行为)。
+
 ## 6. 接入 Universal Link
 
 1. 为 App Target 添加 **Associated Domains** capability。

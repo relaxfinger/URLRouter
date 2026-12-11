@@ -191,6 +191,10 @@ struct AppTabs: View {
 }
 ```
 
+A tab route also dismisses any open sheet or cover. To let a sheet open another
+route without closing, see
+[Choose how modal routes behave](architecture.md#choose-how-modal-routes-behave).
+
 ## 6. Add Universal Links
 
 1. Add the **Associated Domains** capability to the App target.

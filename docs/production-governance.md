@@ -9,8 +9,8 @@ authentication SDK, analytics service, or remote-config vendor.
 ## Remote policy and circuit breaking
 
 A remote policy is a small route control panel. It is useful when an App Store
-release would be too slow: disable a broken checkout Feature, restrict a
-presentation style, or stop module routes during a serious incident. The backend
+release would be too slow: disable a broken page or Feature, send a page's links
+somewhere else, restrict a presentation style, or stop module routes during a serious incident. The backend
 does not decide navigation; it supplies restrictions that the app applies
 locally.
 
@@ -43,6 +43,8 @@ For example, a protected HTTPS endpoint can return:
 The App owns authentication and, for high-impact controls, signature
 verification before applying the payload.
 
+### Disable or redirect a single page
+
 `disabledRoutes` disables single pages and `redirects` swaps one page for another.
 Both name a route as `module/route`:
 
@@ -50,14 +52,32 @@ Both name a route as `module/route`:
 {
   "disabledRoutes": ["content/article"],
   "redirects": {
-    "content/article": "https://example.com/settings?presentation=sheet"
+    "content/article": "https://example.com/settings?presentation=sheet&version=1"
   }
 }
 ```
 
-A redirect is followed once and its target passes the same policy checks. Any field
-left out takes its default. `NavigationLink(value:)` and tabs do not go through a URL,
-so check `store.isAvailable(route)` before opening them.
+Any field left out takes its default. The rules for redirects are:
+
+- A redirect is checked before `disabledRoutes`, so a page that is both disabled
+  and redirected opens the target.
+- It is followed once; a redirect on the target is ignored.
+- The target must pass every policy check. Include `version` in its URL when the
+  app rejects unversioned links, as the local policy above does.
+- If no Feature can open the target, the redirect is ignored and the original
+  page is used.
+
+`NavigationLink(value:)` and tabs do not go through a URL, so ask the store before
+opening them. `isAvailable(_:)` covers the remote policy only; local policy still
+needs its own check.
+
+```swift
+if let url = store.redirect(for: route) {
+    openURL(url)
+} else if store.isAvailable(route) {
+    router.selectedTab = route
+}
+```
 
 ## Optional Provider: cache first, refresh in the background
 

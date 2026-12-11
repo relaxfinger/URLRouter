@@ -109,6 +109,31 @@ route may open.
 the same identifier for the URL route ID and the tab tag. This keeps a tab URL
 from being “handled” without visibly switching tabs.
 
+## Choose how modal routes behave
+
+A modal route is one presented as `sheet` or `fullScreenCover`. The router's
+modal policy decides what happens when another route arrives while one is open:
+
+| New route | `.single` (default) | `.stacked` |
+| --- | --- | --- |
+| `sheet`, `fullScreenCover` | Replaces the open modal route | Opens over it |
+| `push` | Dismisses the modal route, then pushes | Pushes inside the top modal route |
+| `tab` | Dismisses the modal route, then switches | Dismisses all modal routes, then switches |
+
+Keep the default unless a modal route must open another route without closing
+itself, such as a paywall over a lesson:
+
+```swift
+@State private var router = ModuleRouter(modalPolicy: .stacked)
+```
+
+With `.stacked`, `RouterHost` wraps every modal destination in its own
+`NavigationStack`. Remove any `NavigationStack` from those destination views
+when you switch, or they will show two nested stacks.
+
+Close modal routes from code with `dismissModal()`, `dismissModal(id:)`, or
+`dismissAllModals()`. `modalLayers` lists the ones on screen.
+
 ## Publishing or changing a route
 
 For every public route change, update these items in one pull request:

@@ -19,7 +19,7 @@ only use that Feature's documented URL contract.
 
 | If you want to… | Start here |
 | --- | --- |
-| Open one page from a SwiftUI button | [Five-minute quick start](docs/getting-started.md#five-minute-quick-start) |
+| Open one page from a SwiftUI button | [Five-minute quick start](#five-minute-quick-start) |
 | Add Universal Links and a modular Feature Package | [Getting started guide](docs/getting-started.md) |
 | Understand ownership and URL contracts | [Architecture guide](docs/architecture.md) |
 | Add remote switches, queueing, telemetry, or CI checks | [Production governance](docs/production-governance.md) |
@@ -42,7 +42,7 @@ Add `URLRouter` to the App target and to any Feature Package that declares a
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/relaxfinger/URLRouter.git", from: "2.6.0")
+    .package(url: "https://github.com/relaxfinger/URLRouter.git", from: "2.7.0")
 ]
 ```
 
@@ -155,7 +155,8 @@ Do not build every feature at once.
 | Need | Add |
 | --- | --- |
 | Web links should open the same route as the app | Universal Links |
-| A Feature or all routing must be remotely paused | `URLRouterPolicyProvider` and a `ModuleRoutePolicyStore` |
+| A sheet or cover must open another route without closing | [`ModuleRouter(modalPolicy: .stacked)`](docs/architecture.md#choose-how-modal-routes-behave) |
+| A page, a Feature, or all routing must be paused or redirected remotely | `URLRouterPolicyProvider` and a `ModuleRoutePolicyStore` |
 | A notification, link, and button can arrive together | One `ModuleRouteCoordinator` per scene |
 | Support needs to explain why a link failed | `ModuleRouteObservability` |
 | Marketing or web clients depend on published links | `RouteContracts.json` and contract CI |
@@ -189,21 +190,17 @@ picker), see [Route-plugin workflow](docs/route-plugin-workflow.md).
 ## Demo app
 
 `URLRouterDemo` is an iOS 17+ reference app. It shows local Feature Packages,
-an App-owned route, all four presentation styles, cross-package navigation, a
-cache-first policy lifecycle, telemetry, and coordinated concurrent routes.
+an App-owned route, all four presentation styles, stacked modal routes,
+cross-package navigation, a cache-first policy lifecycle, telemetry, and
+coordinated concurrent routes.
+
+Tap **Open App Diagnostics** in the demo to try the two newest features: the
+switches disable or redirect a single route, and **Present Settings over this
+sheet** starts a stack of modal routes.
 
 The core library and `RouterHost` support all four listed Apple platforms. On
 macOS, SwiftUI presents a `fullScreenCover` route as a sheet because macOS does
 not provide `fullScreenCover`.
-
-A router shows one modal route at a time by default: a new sheet or cover
-replaces the current one, and a push route dismisses it. Create the router with
-`ModuleRouter(modalPolicy: .stacked)` when a modal route needs to open another
-route without closing itself, for example a paywall over a lesson. Modal routes
-then stack, a push route is pushed inside the top modal route, and `RouterHost`
-wraps every modal destination in its own `NavigationStack`, so a destination
-must not add one. `dismissModal()` and `dismissAllModals()` close modal routes
-from code, and `modalLayers` lists the ones on screen.
 
 ## Project layout
 
